@@ -18,6 +18,14 @@ else
   log_info " Prefix initialized."
 fi
 
+# Fusion's updater resolves FOLDERID_UserPinned while refreshing shortcuts.
+# Proton does not create it by default; SHGetKnownFolderPath then fails with
+# "Path not found" after the update has already downloaded and extracted.
+mkdir -p "$PFX_DIR/pfx/drive_c/users/steamuser/AppData/Roaming/Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar" || {
+  log_info " Could not create the Windows pinned-shortcut folder."
+  return 1
+}
+
 if command -v winetricks &>/dev/null; then
   if [[ ! -f "$PFX_DIR/pfx/drive_c/windows/system32/vcruntime140.dll" ]]; then
     log_info " Installing VC++ runtimes (winetricks)..."

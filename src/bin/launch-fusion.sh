@@ -118,6 +118,11 @@ command -v python3 >/dev/null 2>&1 || fail "Python 3 is required for session cle
 [[ -x "$CHROME" ]] || fail "Chrome was not found or is not executable: $CHROME. Run $0 --configure to select it."
 [[ -d "$FUSION_ROOT" ]] || fail "Fusion production directory was not found: $FUSION_ROOT. Run $0 --configure to select it."
 
+# Repair existing prefixes too: Fusion's updater needs FOLDERID_UserPinned
+# when refreshing shortcuts, even when no Windows taskbar shortcut is pinned.
+mkdir -p "$STEAM_COMPAT_DATA_PATH/pfx/drive_c/users/steamuser/AppData/Roaming/Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar" || \
+  fail "Could not create the Windows pinned-shortcut folder"
+
 FUSION_EXE="$(find "$FUSION_ROOT" -maxdepth 2 -name Fusion360.exe -print | sort | tail -n 1)"
 [[ -n "$FUSION_EXE" ]] || fail "Fusion360.exe was not found under $FUSION_ROOT"
 
