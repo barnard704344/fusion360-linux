@@ -247,6 +247,7 @@ raise_buried_dialogs() {
 
 close_gray_overlays
 raise_buried_dialogs
+repair_fusion_panel_resize
 
 if command -v stdbuf >/dev/null 2>&1; then
   XPROP_COMMAND=(stdbuf -oL xprop -root -spy _NET_CLIENT_LIST)
@@ -254,8 +255,8 @@ else
   XPROP_COMMAND=(xprop -root -spy _NET_CLIENT_LIST)
 fi
 
-# React to client-list changes, but also re-check every second: Wine can map the
-# overlay before it sets opacity/size, so the single event-triggered check races.
+# Poll as well as listening for client-list events: Wine may update opacity,
+# geometry or resize styles after the window has already been mapped.
 "${XPROP_COMMAND[@]}" 2>/dev/null | while true; do
   _rc=0
   IFS= read -r -t 1 _event_line || _rc=$?
@@ -263,4 +264,5 @@ fi
   (( _rc == 0 )) && sleep "$OVERLAY_KILLER_POLL_INTERVAL"
   close_gray_overlays
   raise_buried_dialogs
+  repair_fusion_panel_resize
 done
