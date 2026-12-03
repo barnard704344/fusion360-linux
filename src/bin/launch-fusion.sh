@@ -196,6 +196,19 @@ SESSION_COMMAND=(python3 "$RUNTIME_DIR/fusion-session.py"
   --prefix "$STEAM_COMPAT_DATA_PATH/pfx"
   --wineserver "$(dirname "$PROTON")/files/bin/wineserver"
   -- "$PROTON" run "$FUSION_EXE")
+# Wine's native touch path aborts on GetPointerFrameTouchInfo with Qt 6.
+# Subscribe only to mouse input; X11 supplies its usual single-finger mouse
+# emulation. Scope the preload to Proton so desktop helpers are unaffected.
+# Set FUSION_TOUCH_MOUSE_FALLBACK=0 to opt back into native touch/gestures.
+if [[ "${FUSION_TOUCH_MOUSE_FALLBACK:-1}" != 0 ]]; then
+  touch_source="$RUNTIME_DIR/fusion-touch-mouse.c"
+  touch_library="$RUNTIME_DIR/fusion-touch-mouse.so"
+  if [[ ! -f "$touch_library" || "$touch_source" -nt "$touch_library" ]]; then
+    gcc -shared -fPIC -O2 -Wall -Wextra -Werror -o "$touch_library" "$touch_source" -ldl ||
+      fail "Could not build touchscreen mouse fallback (gcc is required)"
+  fi
+  SESSION_COMMAND=(env "LD_PRELOAD=$touch_library${LD_PRELOAD:+:$LD_PRELOAD}" "${SESSION_COMMAND[@]}")
+fi
 if (( ${#FUSION_ARGS[@]} > 0 )); then
   "${SESSION_COMMAND[@]}" "${FUSION_ARGS[@]}" || fusion_status=$?
 else

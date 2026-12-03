@@ -331,3 +331,21 @@ Updating or reinstalling GE-Proton replaces wineserver. Once you have
 applied the fix, the launch health check reports `[!!] Upload fix` when that
 happens; run `./install.sh --upload-fix` again. To undo:
 `./install.sh --upload-fix-revert`.
+
+## Touching the screen crashes Fusion: `GetPointerFrameTouchInfo`
+
+With Qt 6, native touchscreen input can reach an unimplemented Wine API:
+
+```
+wine: Call ... to unimplemented function USER32.dll.GetPointerFrameTouchInfo, aborting
+```
+
+The launcher builds `runtime-scripts/fusion-touch-mouse.so` with GCC and preloads
+it only for Fusion's supervised Proton session. It filters XInput2 touch event
+subscriptions while preserving mouse subscriptions, allowing X11's normal
+single-finger mouse emulation. Multi-touch gestures are unavailable in this mode;
+other desktop applications retain their normal touchscreen input.
+
+Set `FUSION_TOUCH_MOUSE_FALLBACK=0` in the launch environment or the user config
+to disable the workaround when testing a Wine version with native touch support.
+The library is rebuilt when its source changes. GCC is required to build it.
