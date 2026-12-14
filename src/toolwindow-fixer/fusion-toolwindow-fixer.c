@@ -201,6 +201,33 @@ static void size_command(HWND hwnd, RECT *pos, LONG_PTR ex)
     fit_command(pos, area);
 }
 
+/* During startup Fusion first draws the layered Browser over the entire
+ * canvas. Managing it then can freeze that temporary size. Allow the
+ * layout to settle without delaying command panels. */
+static BOOL layout_ready(HWND hwnd, DWORD now)
+{
+    static struct { HWND window; RECT rect; DWORD since; } pending[32];
+    unsigned i, slot = 32;
+    RECT rect;
+    if (!(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_LAYERED)) return TRUE;
+    if (!GetWindowRect(hwnd, &rect)) return FALSE;
+    for (i = 0; i < 32; ++i) {
+        if (pending[i].window == hwnd) {
+            if (EqualRect(&pending[i].rect, &rect))
+                return now - pending[i].since >= 2000;
+            slot = i;
+            break;
+        }
+        if (slot == 32 && (!pending[i].window || !IsWindow(pending[i].window)))
+            slot = i;
+    }
+    if (slot == 32) return TRUE;
+    pending[slot].window = hwnd;
+    pending[slot].rect = rect;
+    pending[slot].since = now;
+    return FALSE;
+}
+
 static void fix_window(HWND hwnd)
 {
     LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -233,7 +260,8 @@ static void fix_window(HWND hwnd)
     /* Transition to managed + restore position in one call.          */
     SetWindowPos(hwnd, NULL, pos.left, pos.top,
                  pos.right - pos.left, pos.bottom - pos.top,
-                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED |
+                 ((ex & WS_EX_LAYERED) ? SWP_NOMOVE | SWP_NOSIZE : 0));
 
     {
         WCHAR buf[256];
@@ -255,6 +283,7 @@ static BOOL CALLBACK enum_proc(HWND hwnd, LPARAM lparam)
     if (!is_fusion_window(hwnd))       return TRUE;
     if (!needs_fix(hwnd))              return TRUE;
 
+    if (!layout_ready(hwnd, GetTickCount())) return TRUE;
     fix_window(hwnd);
     (*fixed_count)++;
     return TRUE;

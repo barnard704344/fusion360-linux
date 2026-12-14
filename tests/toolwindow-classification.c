@@ -64,6 +64,14 @@ int main(void)
     assert(!needs_fix(hidden));
     assert(!needs_fix(helper));
     assert(!needs_fix(owner));
+    assert(layout_ready(command, 100));
+    assert(!layout_ready(panel, 100));
+    assert(!layout_ready(panel, 2000));
+    MoveWindow(panel, -10000, -10000, 300, 820, FALSE);
+    assert(!layout_ready(panel, 2100));
+    assert(!layout_ready(panel, 4000));
+    assert(layout_ready(panel, 4100));
+    puts("PASS: Browser waits for stable geometry while commands stay fast");
     fix_window(panel);
     assert(GetWindowLongPtrW(panel, GWL_EXSTYLE) & WS_EX_APPWINDOW);
     assert(!(GetWindowLongPtrW(panel, GWL_STYLE) & WS_THICKFRAME));
