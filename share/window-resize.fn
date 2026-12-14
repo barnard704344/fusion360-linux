@@ -1,8 +1,7 @@
 # Recover Fusion command panels whose Wine resize style and KWin state disagree.
-# Called by the existing X11 overlay monitor, once per second. Two consecutive
-# observations, at least two seconds apart, avoid racing the normal
-# asynchronous Wine/KWin style update.
-declare -A _fusion_resize_pending=() _fusion_resize_since=() _fusion_resize_repaired=()
+# Called by the existing X11 overlay monitor, with a short second check
+# to let asynchronous Wine/KWin style updates settle.
+declare -A _fusion_resize_repaired=()
 
 _fusion_resize_candidate() {
   local window_id="$1" props style ex owner pid owner_props min_size max_size
@@ -36,34 +35,34 @@ _fusion_remap_resize_panel() (
   trap 'xdotool windowmap "$1" 2>/dev/null || true' EXIT
   trap 'exit 1' HUP INT TERM
   xdotool windowunmap "$1" 2>/dev/null || exit 1
-  sleep 0.3
+  # Once KWin releases the client there is no need to keep it hidden.
+  local i state
+  for (( i=0; i<12; i++ )); do
+    sleep 0.025
+    state="$(xprop -id "$1" WM_STATE 2>/dev/null)" || break
+    [[ "$state" == *"WM_STATE(WM_STATE)"* && "$state" != *Withdrawn* ]] || break
+  done
 )
 
 repair_fusion_panel_resize() {
-  local window_id signature key
+  local window_id signature key confirmed
   local -A seen=()
   while read -r window_id; do
     [[ -n "$window_id" ]] || continue
     seen[$window_id]=1
-    signature="$(_fusion_resize_candidate "$window_id")" || {
-      unset '_fusion_resize_pending[$window_id]' '_fusion_resize_since[$window_id]'
-      continue
-    }
+    signature="$(_fusion_resize_candidate "$window_id")" || continue
     [[ "${_fusion_resize_repaired[$window_id]:-}" == "$signature" ]] && continue
-    if [[ "${_fusion_resize_pending[$window_id]:-}" == "$signature" ]]; then
-      (( SECONDS - ${_fusion_resize_since[$window_id]:-$SECONDS} >= 2 )) || continue
-      echo "$(date -Is) remapping stuck resizable panel window_id=$window_id signature=$signature" >> "$LOG_FILE"
-      _fusion_remap_resize_panel "$window_id" || true
-      _fusion_resize_repaired[$window_id]="$signature"
-      unset '_fusion_resize_pending[$window_id]' '_fusion_resize_since[$window_id]'
-    else
-      _fusion_resize_pending[$window_id]="$signature"
-      _fusion_resize_since[$window_id]=$SECONDS
-    fi
+    sleep 0.25
+    confirmed="$(_fusion_resize_candidate "$window_id")" || continue
+    [[ "$signature" == "$confirmed" ]] || continue
+    xdotool search --onlyvisible --class steam_proton 2>/dev/null | grep -Fx "$window_id" >/dev/null || continue
+    echo "$(date -Is) remapping stuck resizable panel window_id=$window_id signature=$signature" >> "$LOG_FILE"
+    _fusion_remap_resize_panel "$window_id" || true
+    _fusion_resize_repaired[$window_id]="$signature"
   done < <(xdotool search --onlyvisible --class steam_proton 2>/dev/null || true)
-  for key in "${!_fusion_resize_pending[@]}" "${!_fusion_resize_repaired[@]}"; do
+  for key in "${!_fusion_resize_repaired[@]}"; do
     if [[ -z "${seen[$key]:-}" ]]; then
-      unset '_fusion_resize_pending[$key]' '_fusion_resize_since[$key]' '_fusion_resize_repaired[$key]'
+      unset '_fusion_resize_repaired[$key]'
     fi
   done
   return 0

@@ -28,7 +28,7 @@
 /* ------------------------------------------------------------------ */
 /* Constants                                                          */
 /* ------------------------------------------------------------------ */
-#define IDLE_SLEEP_MS     5000   /* pause between scans (ms)          */
+#define IDLE_SLEEP_MS      250   /* pause between scans (ms)          */
 /* FIXME: Read from FUSION_LOG_DIR env var at runtime for consistency with  */
 /* the rest of the stack. Currently hardcoded — Wine translates Unix paths. */
 #define LOG_FILE          L"/tmp/fusion-toolwindow-fixer.log"
@@ -166,6 +166,41 @@ static BOOL needs_fix(HWND hwnd)
     return TRUE;
 }
 
+/* Fusion does not expose the required content height. Give narrow command
+ * panels room once, retaining their anchor where possible and allowing
+ * subsequent user resizes. Never stretch strips or owner-sized overlays. */
+static void fit_command(RECT *r, RECT area)
+{
+    LONG width = r->right - r->left, height = r->bottom - r->top;
+    LONG target = (area.bottom - area.top) * 4 / 5;
+    if (width < 180 || width > (area.right - area.left) / 2 ||
+        height < 160 || height >= target || r->top < area.top ||
+        r->top >= area.bottom || r->left < area.left || r->right > area.right)
+        return;
+    if (r->top + target > area.bottom)
+        r->top = area.bottom - target;
+    r->bottom = r->top + target;
+}
+
+static void size_command(HWND hwnd, RECT *pos, LONG_PTR ex)
+{
+    WCHAR title[256];
+    HWND owner = GetWindow(hwnd, GW_OWNER);
+    RECT bounds, area;
+    MONITORINFO mi = { .cbSize = sizeof(mi) };
+    if ((ex & (WS_EX_TOOLWINDOW | WS_EX_LAYERED)) !=
+        WS_EX_TOOLWINDOW ||
+        (GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION) ||
+        !GetWindowTextW(hwnd, title, 256) || wcscmp(title, L"Fusion360") ||
+        !owner || !is_fusion_window(owner) ||
+        !GetWindowTextW(owner, title, 256) || !wcsstr(title, L" - Autodesk Fusion") ||
+        !GetWindowRect(owner, &bounds) ||
+        !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL), &mi) ||
+        !IntersectRect(&area, &bounds, &mi.rcWork))
+        return;
+    fit_command(pos, area);
+}
+
 static void fix_window(HWND hwnd)
 {
     LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -174,7 +209,8 @@ static void fix_window(HWND hwnd)
     /* Save current position in case the WM misplaces the window
      * during the unmanaged->managed transition on HiDPI.             */
     RECT pos;
-    GetWindowRect(hwnd, &pos);
+    if (!GetWindowRect(hwnd, &pos)) return;
+    size_command(hwnd, &pos, ex);
 
     /* Command dialogs (Extrude etc.) are frameless WS_POPUPs that Fusion
      * lets the user resize.  Once managed, Wine hands edge-drags to the WM
@@ -236,10 +272,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
 
     while (1)
     {
-        g_target_pid = find_fusion_pid();
+        /* Keep the process snapshot off the fast window scan path. */
+        if (!g_target_pid || pass % 20 == 0)
+            g_target_pid = find_fusion_pid();
         if (!g_target_pid)
         {
-            Sleep(5000);
+            Sleep(1000);
             continue;
         }
 

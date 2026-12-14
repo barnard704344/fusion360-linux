@@ -34,13 +34,10 @@ xdotool() {
   esac
   return 0
 }
-sleep() { :; }
+sleep() {
+  if [[ "$mode" == transient && "$1" == 0.25 ]]; then mode=good; fi
+}
 # Known stuck panel: debounce, recover once, never repeatedly flicker.
-repair_fusion_panel_resize
-[[ ! -f "$tmp/operations" ]]
-repair_fusion_panel_resize
-[[ ! -f "$tmp/operations" ]]
-SECONDS=$((SECONDS+2))
 repair_fusion_panel_resize
 [[ "$(cat "$tmp/operations")" == $'windowunmap 123\nwindowmap 123' ]]
 repair_fusion_panel_resize
@@ -58,8 +55,7 @@ exstyle=786560; ! _fusion_resize_candidate 123 >/dev/null; unset exstyle
 style=2516582400; ! _fusion_resize_candidate 123 >/dev/null; unset style
 owner_pid=99; ! _fusion_resize_candidate 123 >/dev/null; unset owner_pid
 # A transient mismatch which resolves during debounce must not be remapped.
-repair_fusion_panel_resize
-mode=good; SECONDS=$((SECONDS+2)); repair_fusion_panel_resize
-[[ ${#_fusion_resize_pending[@]} == 0 ]]
+mode=transient; repair_fusion_panel_resize
+[[ "$mode" == good ]]
 [[ "$(wc -l < "$tmp/operations")" == 2 ]]
 echo 'PASS: resize recovery, debounce, one-shot guard, cleanup, exclusions and transient updates'
